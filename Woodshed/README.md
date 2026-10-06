@@ -199,23 +199,33 @@ Tradeoffs to know about:
 - Without either option configured, Transcribe falls back to the previous
   unauthenticated behavior (which may hit the bot-check on cloud IPs).
 
-## One-click launch (Windows)
+## One-click launch
 
-Double-click [Launch-Woodshed-Web.bat](Launch-Woodshed-Web.bat) from the Woodshed folder.
+On Windows, double-click [Launch-Woodshed-Web.bat](Launch-Woodshed-Web.bat) from the Woodshed folder.
+On macOS, double-click [Launch-Woodshed-Web.command](Launch-Woodshed-Web.command) from the Woodshed folder. The file is executable and opens in Terminal. If macOS blocks the first launch, right-click the file, choose **Open**, and confirm. Install all prerequisites manually before running the launcher; it does not install Python, Node.js, npm packages, or ffmpeg. The launcher searches the active Conda environment and standard Apple Silicon/Intel Homebrew paths for required commands.
+
+To use an existing Conda environment, activate it in the same terminal and run the launcher there:
+
+```bash
+conda activate <environment-name>
+cd Woodshed
+./Launch-Woodshed-Web.command
+```
+
+The launcher uses the `python` executable currently resolved through `PATH`, so it uses the active Conda environment. A Finder double-click cannot inherit an environment activated in another terminal.
 
 It starts:
 - Python API on `http://127.0.0.1:8010`
 - Web GUI on `http://127.0.0.1:3010`
 
-Before launching, it automatically:
+Before launching, it checks:
 - Stops existing Woodshed API/web processes and clears conflicts on these ports
-- Creates `.venv` if needed
-- Reuses existing Python package installation if available; installs only when missing/incomplete
-- Installs web npm dependencies (`npm run web:install`) only when web dependency manifests change
+- Requires an active Conda or virtualenv environment using Python 3.10+
+- Requires Python packages from `.[web]` to already be installed
+- Requires web npm dependencies to already be installed with `npm run web:install`
 - Verifies API health before opening the browser
 
-If Python/Node are missing, the launcher attempts package-manager install where possible:
-- Windows: `winget` (fallback: `choco`, `scoop`)
+If Python, Node.js/npm, ffmpeg, or project dependencies are missing, the launcher stops and prints the manual setup command. Run it from a terminal after activating the desired environment; a Finder double-click cannot inherit an environment activated in another terminal.
 
 The launcher is version-gated:
 - It reads the current version from `pyproject.toml` (`[project].version`).
@@ -228,10 +238,15 @@ To bypass the new-version gate for local testing, run:
 Launch-Woodshed-Web.bat --force
 ```
 
-`--force` also forces a reinstall of only the local Woodshed package (`pip install --force-reinstall --no-deps -e "."`).
-Third-party web dependencies (`fastapi`, `uvicorn`) are installed only if missing.
+On macOS, run:
 
-If launch still fails, check the opened **Woodshed API** PowerShell window for the first Python traceback or dependency error.
+```bash
+./Launch-Woodshed-Web.command --force
+```
+
+`--force` bypasses only the release-version gate. It does not install or reinstall dependencies.
+
+If launch still fails, check `.woodshed_api.log` and `.woodshed_web.log` for the first Python traceback or dependency error.
 
 ## Maintainer note for LLM/code-assistant updates
 

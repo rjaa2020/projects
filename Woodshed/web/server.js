@@ -1768,7 +1768,7 @@ app.post('/quit', async (req, res) => {
     <main class="container">
       <h1>Woodshed</h1>
       <p class="subtitle">Shutting down Woodshed processes...</p>
-      <p class="footer-note">You can close this tab. Relaunch with Launch-Woodshed-Web.bat when ready.</p>
+      <p class="footer-note">You can close this tab. Relaunch with Launch-Woodshed-Web.bat (Windows) or Launch-Woodshed-Web.command (macOS) when ready.</p>
     </main>
   </body>
 </html>`);

@@ -30,7 +30,7 @@ test = [
 web = [
   "fastapi>=0.115",
   "uvicorn>=0.30",
-  "yt-dlp>=2026.8.19",
+  "yt-dlp",
 ]
 
 [tool.setuptools.packages.find]
