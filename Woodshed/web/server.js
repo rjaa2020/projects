@@ -933,8 +933,8 @@ function renderMainPage({ prompt, score, round, resultMessage, resultClass, opti
       <h1>Woodshed</h1>
       <p class="subtitle">Seventh Chord Note Trainer</p>
       <nav class="top-nav">
-        <a href="/quiz" class="active">Chord Quiz</a>
-        <a href="/">Transcribe</a>
+        <a href="/" class="active">Chord Quiz</a>
+        <a href="/transcribe">Transcribe</a>
       </nav>
       ${namedSavePanel}
 
@@ -1114,11 +1114,7 @@ function renderMainPage({ prompt, score, round, resultMessage, resultClass, opti
 </html>`;
 }
 
-app.get('/', (req, res) => {
-  res.send(renderTranscribePage());
-});
-
-app.get('/quiz', async (req, res) => {
+async function handleQuizPage(req, res) {
   try {
     const options = await callApi('/options');
     const savedUsers = await listSavedUserNames();
@@ -1152,7 +1148,11 @@ app.get('/quiz', async (req, res) => {
   } catch (error) {
     res.status(500).send(`Failed to initialize quiz: ${error.message}`);
   }
-});
+}
+
+app.get('/', handleQuizPage);
+
+app.get('/quiz', handleQuizPage);
 
 app.get('/ireal-songs', async (req, res) => {
   try {

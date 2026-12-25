@@ -23,8 +23,8 @@ function renderTranscribePage() {
       <h1>Woodshed</h1>
       <p class="subtitle">Transcribe: loop and slow down a jazz solo</p>
       <nav class="top-nav">
-        <a href="/quiz">Chord Quiz</a>
-        <a href="/" class="active">Transcribe</a>
+        <a href="/">Chord Quiz</a>
+        <a href="/transcribe" class="active">Transcribe</a>
       </nav>
 
       <section class="transcribe-panel">
