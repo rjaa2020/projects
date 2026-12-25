@@ -28,7 +28,7 @@ function normalizeLoopRegion(raw) {
   return { name, startSeconds, endSeconds };
 }
 
-// In-memory fallback store, used when no DATABASE_URL is configured.
+// In-memory store for loop regions.
 // Mirrors the shape/behavior of createInMemoryUserSaveStore in userSaves.js.
 function createInMemoryLoopStore() {
   const store = {}; // videoId -> { [loopId]: loop }

@@ -3,8 +3,6 @@ const session = require('express-session');
 const path = require('path');
 const { spawn } = require('child_process');
 const fs = require('fs/promises');
-const { Pool } = require('pg');
-const PgSessionStore = require('connect-pg-simple')(session);
 const {
   hashPassword,
   verifyPassword,
@@ -26,62 +24,11 @@ const USER_SAVE_FILE = path.join(__dirname, 'data', 'user-saves.json');
 const INSTRUMENT_KEYS = ['C', 'Bb', 'Eb'];
 const PRACTICE_ROOT_ORDER = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
-// When DATABASE_URL is set, practice sessions and named saves persist in
-// Postgres and survive restarts/redeploys. Without it, everything falls
-// back to in-memory storage (fine for local dev, resets on restart).
-const DATABASE_URL = process.env.DATABASE_URL || '';
-const pgPool = DATABASE_URL
-  ? new Pool({
-      connectionString: DATABASE_URL,
-      ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false }
-    })
-  : null;
-
-async function ensureUserSavesTable() {
-  if (!pgPool) {
-    return;
-  }
-  await pgPool.query(`
-    CREATE TABLE IF NOT EXISTS user_saves (
-      name TEXT PRIMARY KEY,
-      updated_at TIMESTAMPTZ NOT NULL,
-      state JSONB NOT NULL,
-      password_hash TEXT,
-      password_salt TEXT
-    )
-  `);
-  // Tolerate a table created before password support existed.
-  await pgPool.query('ALTER TABLE user_saves ADD COLUMN IF NOT EXISTS password_hash TEXT');
-  await pgPool.query('ALTER TABLE user_saves ADD COLUMN IF NOT EXISTS password_salt TEXT');
-}
-
-// Named loop regions for the Transcribe feature, keyed by YouTube video ID.
-// Same Postgres-when-available / in-memory-otherwise pattern as user_saves.
-async function ensureLoopRegionsTable() {
-  if (!pgPool) {
-    return;
-  }
-  await pgPool.query(`
-    CREATE TABLE IF NOT EXISTS loop_regions (
-      id TEXT PRIMARY KEY,
-      video_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      start_seconds DOUBLE PRECISION NOT NULL,
-      end_seconds DOUBLE PRECISION NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL
-    )
-  `);
-  await pgPool.query('CREATE INDEX IF NOT EXISTS loop_regions_video_id_idx ON loop_regions (video_id)');
-}
-
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(
   session({
-    store: pgPool
-      ? new PgSessionStore({ pool: pgPool, tableName: 'session', createTableIfMissing: true })
-      : undefined,
     secret: process.env.WOODSHED_SESSION_SECRET || 'woodshed-dev-secret',
     resave: false,
     saveUninitialized: true,
@@ -183,96 +130,30 @@ function normalizeUserName(value) {
   return String(value || '').trim().slice(0, 40);
 }
 
-// In-memory fallback for named saves, used only when DATABASE_URL isn't set.
+// In-memory store for named saves.
 const inMemoryStore = createInMemoryUserSaveStore();
 
 async function readUserSaves() {
-  if (!pgPool) {
-    return inMemoryStore.readUserSaves();
-  }
-  const { rows } = await pgPool.query('SELECT name, updated_at, state, password_hash, password_salt FROM user_saves');
-  const saves = {};
-  for (const row of rows) {
-    saves[row.name] = {
-      updatedAt: row.updated_at.toISOString(),
-      state: row.state,
-      passwordHash: row.password_hash || null,
-      passwordSalt: row.password_salt || null
-    };
-  }
-  return saves;
+  return inMemoryStore.readUserSaves();
 }
 
 async function writeUserSaves(saves) {
-  if (!pgPool) {
-    await inMemoryStore.writeUserSaves(saves);
-    return;
-  }
-  const client = await pgPool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('DELETE FROM user_saves');
-    for (const [name, entry] of Object.entries(saves)) {
-      await client.query(
-        'INSERT INTO user_saves (name, updated_at, state, password_hash, password_salt) VALUES ($1, $2, $3, $4, $5)',
-        [name, entry.updatedAt, entry.state, entry.passwordHash || null, entry.passwordSalt || null]
-      );
-    }
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+  await inMemoryStore.writeUserSaves(saves);
 }
 
-// In-memory fallback for loop regions, used only when DATABASE_URL isn't set.
+// In-memory store for loop regions.
 const inMemoryLoopStore = createInMemoryLoopStore();
 
 async function readLoops(videoId) {
-  if (!pgPool) {
-    return inMemoryLoopStore.readLoops(videoId);
-  }
-  const { rows } = await pgPool.query(
-    'SELECT id, video_id, name, start_seconds, end_seconds, updated_at FROM loop_regions WHERE video_id = $1 ORDER BY start_seconds ASC',
-    [videoId]
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    videoId: row.video_id,
-    name: row.name,
-    startSeconds: row.start_seconds,
-    endSeconds: row.end_seconds,
-    updatedAt: row.updated_at.toISOString()
-  }));
+  return inMemoryLoopStore.readLoops(videoId);
 }
 
 async function saveLoop(videoId, rawLoop) {
-  const normalized = normalizeLoopRegion(rawLoop);
-  if (!pgPool) {
-    return inMemoryLoopStore.saveLoop(videoId, rawLoop);
-  }
-  const id = (rawLoop && rawLoop.id) || createLoopId();
-  const updatedAt = new Date().toISOString();
-  await pgPool.query(
-    `INSERT INTO loop_regions (id, video_id, name, start_seconds, end_seconds, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (id) DO UPDATE SET
-       name = EXCLUDED.name,
-       start_seconds = EXCLUDED.start_seconds,
-       end_seconds = EXCLUDED.end_seconds,
-       updated_at = EXCLUDED.updated_at`,
-    [id, videoId, normalized.name, normalized.startSeconds, normalized.endSeconds, updatedAt]
-  );
-  return { id, videoId, ...normalized, updatedAt };
+  return inMemoryLoopStore.saveLoop(videoId, rawLoop);
 }
 
 async function deleteLoop(videoId, loopId) {
-  if (!pgPool) {
-    return inMemoryLoopStore.deleteLoop(videoId, loopId);
-  }
-  await pgPool.query('DELETE FROM loop_regions WHERE id = $1 AND video_id = $2', [loopId, videoId]);
+  return inMemoryLoopStore.deleteLoop(videoId, loopId);
 }
 
 function isValidPrompt(prompt) {
@@ -1863,14 +1744,8 @@ app.post('/transcribe/loops/:videoId/:loopId/delete', async (req, res) => {
   }
 });
 
-Promise.all([ensureUserSavesTable(), ensureLoopRegionsTable()])
-  .catch((error) => {
-    console.error('Failed to ensure database tables exist:', error);
-  })
-  .finally(() => {
-    app.listen(PORT, () => {
-      console.log(`Woodshed web running at http://localhost:${PORT}`);
-      console.log(`Using Woodshed API: ${API_BASE_URL}`);
-      console.log(pgPool ? 'Persistence: Postgres (DATABASE_URL set)' : 'Persistence: in-memory (no DATABASE_URL)');
-    });
-  });
+app.listen(PORT, () => {
+  console.log(`Woodshed web running at http://localhost:${PORT}`);
+  console.log(`Using Woodshed API: ${API_BASE_URL}`);
+  console.log('Persistence: in-memory');
+});

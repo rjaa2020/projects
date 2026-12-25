@@ -58,9 +58,9 @@ function requirePasswordForLoad(existingEntry, rawPassword) {
   }
 }
 
-// In-memory fallback store, used when no DATABASE_URL is configured.
+// In-memory store for named user saves.
 // writeUserSaves always receives the FULL saves object and fully replaces
-// the store's contents, mirroring how the Postgres-backed store behaves.
+// the store's contents.
 function createInMemoryUserSaveStore() {
   const store = {};
   return {

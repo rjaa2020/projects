@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Removed
+- Removed PostgreSQL database support (`pg`, `connect-pg-simple`, `DATABASE_URL`, `user_saves`/`loop_regions` table setup and queries in `web/server.js`, and `woodshed-db` from `render.yaml`). User saves, loop regions, and sessions now use in-memory storage only.
+
 ## [3.9.3] - 2026-09-24
 
 ### Fixed

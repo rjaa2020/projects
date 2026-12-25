@@ -121,8 +121,7 @@ without pitch-shifting.
   `.cache/transcribe/` (gitignored) for the length of a working session — it's
   wiped automatically the next time the API starts up, so it never
   accumulates across runs.
-- Named loop regions persist the same way user saves do: Postgres when
-  `DATABASE_URL` is set, in-memory otherwise.
+- Named loop regions persist in-memory (the same way user saves do).
 
 Requires `ffmpeg` on `PATH` (used by `yt-dlp` to extract audio, and directly
 to render each speed preset); the one-click launcher below installs it
