@@ -833,10 +833,6 @@ function renderMainPage({ prompt, score, round, resultMessage, resultClass, opti
     <main class="container">
       <h1>Woodshed</h1>
       <p class="subtitle">Seventh Chord Note Trainer</p>
-      <nav class="top-nav">
-        <a href="/" class="active">Chord Quiz</a>
-        <a href="/transcribe">Transcribe</a>
-      </nav>
 
       <div class="app-layout">
         <section class="quiz-panel">

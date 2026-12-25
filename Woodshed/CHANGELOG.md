@@ -14,6 +14,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Made Chord Quiz the default page at `/` (with `/quiz` also continuing to serve it), and updated navigation links so Transcribe is served at `/transcribe`.
 
 ### Removed
+- Removed the Transcribe tab (`<nav class="top-nav">`) from the Chord Quiz page.
 - Removed user profiles / named saves (`Profile` panel, `/user/load`, `/user/save`, `web/lib/userSaves.js`, `web/tests/userSaves.test.js`, and `web/data/user-saves.json`).
 - Removed PostgreSQL database support (`pg`, `connect-pg-simple`, `DATABASE_URL`, `user_saves`/`loop_regions` table setup and queries in `web/server.js`, and `woodshed-db` from `render.yaml`). User saves, loop regions, and sessions now use in-memory storage only.
 
