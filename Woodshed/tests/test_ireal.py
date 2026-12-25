@@ -76,3 +76,13 @@ def test_transpose_quiz_chords_for_eb_instrument():
     transposed = ireal.transpose_quiz_chords_for_instrument(chords, "Eb")
 
     assert transposed == ("A7", "Bbmaj7", "Dmin7", "Abm7b5")
+
+
+def test_get_jazz1460_catalog_uses_bundled_fallback(tmp_path, monkeypatch):
+    monkeypatch.setattr(ireal, "_cache_root", lambda: tmp_path / "empty_cache")
+    monkeypatch.setattr(ireal, "_fetch_text", lambda _url: (_ for _ in ()).throw(RuntimeError("network disabled")))
+
+    catalog = ireal.get_jazz1460_catalog()
+
+    assert len(catalog) > 1000
+    assert any(song.title for song in catalog)

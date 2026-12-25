@@ -37,6 +37,9 @@ web = [
 where = ["."]
 include = ["woodshed*"]
 
+[tool.setuptools.package-data]
+woodshed = ["data/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]

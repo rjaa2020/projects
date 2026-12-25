@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+- Bundled `woodshed/data/jazz1460_catalog.json` inside the `woodshed` package so `get_jazz1460_catalog()` loads the Jazz 1460 song list offline without depending on `forums.irealpro.com` at runtime.
+
 ### Changed
 - Made Chord Quiz the default page at `/` (with `/quiz` also continuing to serve it), and updated navigation links so Transcribe is served at `/transcribe`.
 

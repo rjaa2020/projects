@@ -56,17 +56,32 @@ def transpose_quiz_chords_for_instrument(chords: tuple[str, ...], instrument_key
     return tuple(transposed)
 
 
+def _parse_catalog_songs(payload: dict[str, object] | None) -> tuple[IRealSongSummary, ...]:
+    if not payload:
+        return ()
+    return tuple(
+        IRealSongSummary(title=item["title"], uri=item["uri"])
+        for item in payload.get("songs", [])
+        if isinstance(item, dict) and item.get("title") and item.get("uri")
+    )
+
+
+def _bundled_catalog_path() -> Path:
+    return Path(__file__).resolve().parent / "data" / "jazz1460_catalog.json"
+
+
 def get_jazz1460_catalog() -> tuple[IRealSongSummary, ...]:
     cache_file = _cache_root() / "jazz1460_catalog.json"
     cached = _read_json(cache_file)
     if cached and _is_cache_fresh(cached):
-        songs = tuple(
-            IRealSongSummary(title=item["title"], uri=item["uri"])
-            for item in cached.get("songs", [])
-            if isinstance(item, dict) and item.get("title") and item.get("uri")
-        )
+        songs = _parse_catalog_songs(cached)
         if songs:
             return songs
+
+    bundled = _read_json(_bundled_catalog_path())
+    bundled_songs = _parse_catalog_songs(bundled)
+    if bundled_songs:
+        return bundled_songs
 
     html = _fetch_text(JAZZ_1460_INDIVIDUAL_URL)
     songs = _extract_ireal_anchors(html)
