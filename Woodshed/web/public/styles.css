@@ -63,51 +63,6 @@ h1 {
   margin: 20px 0;
 }
 
-.named-save-panel {
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 14px;
-  margin-bottom: 18px;
-}
-
-.named-save-ribbon {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.named-save-title {
-  font-size: 0.95rem;
-  color: #374151;
-}
-
-.named-save-fields {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 260px;
-}
-
-.named-save-fields input,
-.named-save-fields select {
-  min-width: 0;
-}
-
-.named-save-fields #activeUser {
-  flex: 1;
-}
-
-.named-save-fields #savedUsers {
-  width: 190px;
-}
-
-.named-save-actions {
-  margin-top: 0;
-  margin-left: auto;
-}
-
 .prefs {
   border: 1px solid #e5e7eb;
   border-radius: 10px;
@@ -709,20 +664,6 @@ button,
 @media (max-width: 860px) {
   .app-layout {
     grid-template-columns: 1fr;
-  }
-
-  .named-save-fields {
-    flex-direction: column;
-    align-items: stretch;
-    width: 100%;
-  }
-
-  .named-save-fields #savedUsers {
-    width: 100%;
-  }
-
-  .named-save-actions {
-    margin-left: 0;
   }
 
   .fifths-circle {

@@ -29,7 +29,6 @@ function normalizeLoopRegion(raw) {
 }
 
 // In-memory store for loop regions.
-// Mirrors the shape/behavior of createInMemoryUserSaveStore in userSaves.js.
 function createInMemoryLoopStore() {
   const store = {}; // videoId -> { [loopId]: loop }
 

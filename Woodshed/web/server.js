@@ -4,13 +4,6 @@ const path = require('path');
 const { spawn } = require('child_process');
 const fs = require('fs/promises');
 const {
-  hashPassword,
-  verifyPassword,
-  resolvePasswordForSave,
-  requirePasswordForLoad,
-  createInMemoryUserSaveStore
-} = require('./lib/userSaves');
-const {
   createLoopId,
   normalizeLoopRegion,
   createInMemoryLoopStore
@@ -20,7 +13,6 @@ const { renderTranscribePage } = require('./transcribePage');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const API_BASE_URL = process.env.WOODSHED_API_URL || 'http://127.0.0.1:8000';
-const USER_SAVE_FILE = path.join(__dirname, 'data', 'user-saves.json');
 const INSTRUMENT_KEYS = ['C', 'Bb', 'Eb'];
 const PRACTICE_ROOT_ORDER = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
@@ -126,21 +118,6 @@ function plainObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-function normalizeUserName(value) {
-  return String(value || '').trim().slice(0, 40);
-}
-
-// In-memory store for named saves.
-const inMemoryStore = createInMemoryUserSaveStore();
-
-async function readUserSaves() {
-  return inMemoryStore.readUserSaves();
-}
-
-async function writeUserSaves(saves) {
-  await inMemoryStore.writeUserSaves(saves);
-}
-
 // In-memory store for loop regions.
 const inMemoryLoopStore = createInMemoryLoopStore();
 
@@ -190,66 +167,6 @@ function ensureSessionPreferences(req, options) {
   const preferences = coercePreferences(req.session.preferences, options);
   req.session.preferences = preferences;
   return preferences;
-}
-
-function applySavedStateToSession(req, options, savedState) {
-  const state = plainObject(savedState);
-  req.session.preferences = coercePreferences(state.preferences, options);
-  req.session.score = Number.isInteger(state.score) && state.score >= 0 ? state.score : 0;
-  req.session.round = Number.isInteger(state.round) && state.round >= 1 ? state.round : 1;
-
-  const selectedStat = plainObject(state.selectedStat);
-  req.session.selectedStat = (
-    typeof selectedStat.root === 'string'
-    && typeof selectedStat.quality === 'string'
-    && options.keys.includes(selectedStat.root)
-    && options.chord_qualities.includes(selectedStat.quality)
-  ) ? { root: selectedStat.root, quality: selectedStat.quality } : null;
-
-  const overall = Number(state.overallElapsedSeconds);
-  req.session.overallElapsedSeconds = Number.isFinite(overall) && overall >= 0 ? overall : 0;
-
-  req.session.prompt = isValidPrompt(state.prompt) ? state.prompt : null;
-  req.session.promptStartedAtMs = Date.now();
-}
-
-function snapshotSessionState(req) {
-  return {
-    preferences: req.session.preferences || {},
-    score: Number.isInteger(req.session.score) ? req.session.score : 0,
-    round: Number.isInteger(req.session.round) ? req.session.round : 1,
-    selectedStat: req.session.selectedStat || null,
-    overallElapsedSeconds: Number.isFinite(Number(req.session.overallElapsedSeconds))
-      ? Number(req.session.overallElapsedSeconds)
-      : 0,
-    prompt: isValidPrompt(req.session.prompt) ? req.session.prompt : null
-  };
-}
-
-async function persistActiveUserState(req) {
-  const activeUser = normalizeUserName(req.session.activeUser);
-  if (!activeUser) {
-    return;
-  }
-
-  const saves = await readUserSaves();
-  const existing = saves[activeUser];
-  saves[activeUser] = {
-    updatedAt: new Date().toISOString(),
-    state: snapshotSessionState(req),
-    passwordHash: existing ? existing.passwordHash : null,
-    passwordSalt: existing ? existing.passwordSalt : null
-  };
-  await writeUserSaves(saves);
-}
-
-async function listSavedUserNames() {
-  const saves = await readUserSaves();
-  return Object.keys(saves)
-    .map((name) => normalizeUserName(name))
-    .filter(Boolean)
-    .filter((name, index, all) => all.indexOf(name) === index)
-    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 }
 
 function parsePortFromUrl(urlString, fallbackPort) {
@@ -850,7 +767,7 @@ function rootPitchClass(prompt) {
   return null;
 }
 
-function renderMainPage({ prompt, score, round, resultMessage, resultClass, options, preferences, selectedStat, activeUser = '', savedUsers = [], overallElapsedSeconds = 0 }) {
+function renderMainPage({ prompt, score, round, resultMessage, resultClass, options, preferences, selectedStat, overallElapsedSeconds = 0 }) {
   const safePrompt = prompt.symbol;
   const circleMarkup = renderCircleOfFifths(options, preferences.includeKeys);
   const activeChart = coerceChartQuiz(preferences.chartQuiz);
@@ -864,22 +781,6 @@ function renderMainPage({ prompt, score, round, resultMessage, resultClass, opti
     : '';
   const statsPanel = renderStatsPanel({ options, preferences, selectedStat });
   const inlineGraph = renderInlineSelectedStat({ selectedStat, preferences });
-  const namedSavePanel = `<form id="namedSaveForm" method="post" action="/user/save" class="named-save-panel" autocomplete="off">
-            <div class="named-save-ribbon">
-              <strong class="named-save-title">Profile</strong>
-              <div class="named-save-fields">
-                <label class="sr-only" for="activeUser">User Name</label>
-                <input id="activeUser" name="activeUser" type="text" value="${escapeHtml(activeUser)}" placeholder="User name" maxlength="40" autocomplete="username" />
-                <label class="sr-only" for="userPassword">Password (optional)</label>
-                <input id="userPassword" name="password" type="password" placeholder="Password (optional)" maxlength="200" autocomplete="current-password" />
-              </div>
-              <div class="actions named-save-actions">
-                <button type="submit" formaction="/user/load" formmethod="post">Load</button>
-                <button type="submit" formaction="/user/save" formmethod="post">Save</button>
-                <button type="submit" formaction="/quit" formmethod="post">Quit</button>
-              </div>
-            </div>
-          </form>`;
   const filtersPanel = `<form method="post" action="/preferences" class="prefs" autocomplete="off">
             <input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;" />
             <input type="password" name="password" autocomplete="new-password" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;" />
@@ -936,7 +837,6 @@ function renderMainPage({ prompt, score, round, resultMessage, resultClass, opti
         <a href="/" class="active">Chord Quiz</a>
         <a href="/transcribe">Transcribe</a>
       </nav>
-      ${namedSavePanel}
 
       <div class="app-layout">
         <section class="quiz-panel">
@@ -1117,7 +1017,6 @@ function renderMainPage({ prompt, score, round, resultMessage, resultClass, opti
 async function handleQuizPage(req, res) {
   try {
     const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
     const preferences = ensureSessionPreferences(req, options);
     const score = Number.isInteger(req.session.score) ? req.session.score : 0;
     const round = Number.isInteger(req.session.round) ? req.session.round : 1;
@@ -1138,8 +1037,6 @@ async function handleQuizPage(req, res) {
         options,
         preferences,
         selectedStat,
-        activeUser: normalizeUserName(req.session.activeUser),
-        savedUsers,
         overallElapsedSeconds: Number.isFinite(overallElapsedSeconds) && overallElapsedSeconds >= 0 ? overallElapsedSeconds : 0,
         resultMessage: '',
         resultClass: ''
@@ -1166,8 +1063,6 @@ app.get('/ireal-songs', async (req, res) => {
 app.post('/ireal-song-select', async (req, res) => {
   try {
     const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
-    req.session.activeUser = normalizeUserName(req.body.activeUser || req.session.activeUser);
     const selectedTitle = String(req.body.songTitle || '').trim();
     if (!selectedTitle) {
       throw new Error('Choose a song before loading chart mode.');
@@ -1196,7 +1091,6 @@ app.post('/ireal-song-select', async (req, res) => {
     req.session.overallElapsedSeconds = 0;
     req.session.prompt = await callApi('/prompt', buildPromptPayload(preferences));
     req.session.promptStartedAtMs = Date.now();
-    await persistActiveUserState(req);
 
     res.send(
       renderMainPage({
@@ -1206,8 +1100,6 @@ app.post('/ireal-song-select', async (req, res) => {
         options,
         preferences,
         selectedStat: null,
-        activeUser: normalizeUserName(req.session.activeUser),
-        savedUsers,
         overallElapsedSeconds: 0,
         resultMessage: `Loaded chart mode for ${escapeHtml(preferences.chartQuiz.title)} (${preferences.chartQuiz.chords.length} supported chords).`,
         resultClass: 'ok'
@@ -1221,8 +1113,6 @@ app.post('/ireal-song-select', async (req, res) => {
 app.post('/ireal-song-clear', async (req, res) => {
   try {
     const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
-    req.session.activeUser = normalizeUserName(req.body.activeUser || req.session.activeUser);
 
     const currentPreferences = req.session.preferences || defaultPreferences(options);
     const instrumentKey = coerceInstrumentKey(req.body.instrumentKey || currentPreferences.instrumentKey);
@@ -1239,7 +1129,6 @@ app.post('/ireal-song-clear', async (req, res) => {
     req.session.overallElapsedSeconds = 0;
     req.session.prompt = await callApi('/prompt', buildPromptPayload(preferences));
     req.session.promptStartedAtMs = Date.now();
-    await persistActiveUserState(req);
 
     res.send(
       renderMainPage({
@@ -1249,8 +1138,6 @@ app.post('/ireal-song-clear', async (req, res) => {
         options,
         preferences,
         selectedStat: null,
-        activeUser: normalizeUserName(req.session.activeUser),
-        savedUsers,
         overallElapsedSeconds: 0,
         resultMessage: 'Song chart mode cleared. Returning to key/chord filter mode.',
         resultClass: 'ok'
@@ -1261,141 +1148,9 @@ app.post('/ireal-song-clear', async (req, res) => {
   }
 });
 
-app.post('/user/load', async (req, res) => {
-  try {
-    const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
-    const requestedUser = normalizeUserName(req.body.activeUser || req.session.activeUser);
-
-    if (!requestedUser) {
-      const preferences = ensureSessionPreferences(req, options);
-      if (!isValidPrompt(req.session.prompt)) {
-        req.session.prompt = await callApi('/prompt', buildPromptPayload(preferences));
-        req.session.promptStartedAtMs = Date.now();
-      }
-
-      res.send(
-        renderMainPage({
-          prompt: req.session.prompt,
-          score: Number.isInteger(req.session.score) ? req.session.score : 0,
-          round: Number.isInteger(req.session.round) ? req.session.round : 1,
-          options,
-          preferences,
-          selectedStat: req.session.selectedStat || null,
-          activeUser: '',
-          savedUsers,
-          overallElapsedSeconds: Number.isFinite(Number(req.session.overallElapsedSeconds)) ? Number(req.session.overallElapsedSeconds) : 0,
-          resultMessage: 'Enter a user name to load or create a save.',
-          resultClass: 'bad'
-        })
-      );
-      return;
-    }
-
-    req.session.activeUser = requestedUser;
-    const saves = await readUserSaves();
-    const existingEntry = saves[requestedUser];
-    requirePasswordForLoad(existingEntry, req.body.password);
-    const savedState = plainObject(existingEntry).state;
-
-    if (savedState) {
-      applySavedStateToSession(req, options, savedState);
-    } else {
-      req.session.preferences = defaultPreferences(options);
-      req.session.preferences.scores = {};
-      req.session.preferences.attemptTimes = {};
-      req.session.score = 0;
-      req.session.round = 1;
-      req.session.selectedStat = null;
-      req.session.overallElapsedSeconds = 0;
-      req.session.prompt = null;
-      req.session.promptStartedAtMs = Date.now();
-    }
-
-    const preferences = ensureSessionPreferences(req, options);
-    if (!isValidPrompt(req.session.prompt)) {
-      req.session.prompt = await callApi('/prompt', buildPromptPayload(preferences));
-      req.session.promptStartedAtMs = Date.now();
-    }
-
-    await persistActiveUserState(req);
-    const refreshedSavedUsers = await listSavedUserNames();
-
-    res.send(
-      renderMainPage({
-        prompt: req.session.prompt,
-        score: Number.isInteger(req.session.score) ? req.session.score : 0,
-        round: Number.isInteger(req.session.round) ? req.session.round : 1,
-        options,
-        preferences,
-        selectedStat: req.session.selectedStat || null,
-        activeUser: requestedUser,
-        savedUsers: refreshedSavedUsers,
-        overallElapsedSeconds: Number.isFinite(Number(req.session.overallElapsedSeconds)) ? Number(req.session.overallElapsedSeconds) : 0,
-        resultMessage: savedState ? `Loaded save for ${escapeHtml(requestedUser)}.` : `Created new save for ${escapeHtml(requestedUser)}.`,
-        resultClass: 'ok'
-      })
-    );
-  } catch (error) {
-    res.status(500).send(`Failed to load user save: ${error.message}`);
-  }
-});
-
-app.post('/user/save', async (req, res) => {
-  try {
-    const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
-    const activeUser = normalizeUserName(req.body.activeUser || req.session.activeUser);
-    if (!activeUser) {
-      throw new Error('Enter a user name before saving.');
-    }
-
-    req.session.activeUser = activeUser;
-    const preferences = ensureSessionPreferences(req, options);
-    if (!isValidPrompt(req.session.prompt)) {
-      req.session.prompt = await callApi('/prompt', buildPromptPayload(preferences));
-      req.session.promptStartedAtMs = Date.now();
-    }
-
-    const saves = await readUserSaves();
-    const existingEntry = saves[activeUser];
-    const resolvedPassword = resolvePasswordForSave(existingEntry, req.body.password);
-    saves[activeUser] = {
-      updatedAt: new Date().toISOString(),
-      state: snapshotSessionState(req),
-      passwordHash: resolvedPassword.passwordHash,
-      passwordSalt: resolvedPassword.passwordSalt
-    };
-    await writeUserSaves(saves);
-    const refreshedSavedUsers = await listSavedUserNames();
-
-    res.send(
-      renderMainPage({
-        prompt: req.session.prompt,
-        score: Number.isInteger(req.session.score) ? req.session.score : 0,
-        round: Number.isInteger(req.session.round) ? req.session.round : 1,
-        options,
-        preferences,
-        selectedStat: req.session.selectedStat || null,
-        activeUser,
-        savedUsers: refreshedSavedUsers,
-        overallElapsedSeconds: Number.isFinite(Number(req.session.overallElapsedSeconds)) ? Number(req.session.overallElapsedSeconds) : 0,
-        resultMessage: resolvedPassword.passwordHash
-          ? `Saved progress for ${escapeHtml(activeUser)} (password-protected).`
-          : `Saved progress for ${escapeHtml(activeUser)}.`,
-        resultClass: 'ok'
-      })
-    );
-  } catch (error) {
-    res.status(500).send(`Failed to save user profile: ${error.message}`);
-  }
-});
-
 app.post('/preferences', async (req, res) => {
   try {
     const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
-    req.session.activeUser = normalizeUserName(req.body.activeUser || req.session.activeUser);
     const merged = mergePreferences(req.body, req.session.preferences, options);
     const preferences = resetScores(merged);
 
@@ -1414,7 +1169,6 @@ app.post('/preferences', async (req, res) => {
     req.session.round = 1;
     req.session.selectedStat = null;
     req.session.overallElapsedSeconds = 0;
-    await persistActiveUserState(req);
 
     res.send(
       renderMainPage({
@@ -1424,8 +1178,6 @@ app.post('/preferences', async (req, res) => {
         options,
         preferences,
         selectedStat: null,
-        activeUser: normalizeUserName(req.session.activeUser),
-        savedUsers,
         overallElapsedSeconds: 0,
         resultMessage: 'Filters saved. Score cleared for new filter set.',
         resultClass: 'ok'
@@ -1449,7 +1201,6 @@ app.get('/select-stat', async (req, res) => {
     }
 
     const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
     const preferences = req.session.preferences || defaultPreferences(options);
     preferences.scores = preferences.scores || {};
     preferences.attemptTimes = preferences.attemptTimes || {};
@@ -1472,7 +1223,6 @@ app.get('/select-stat', async (req, res) => {
 
     const selectedStat = { root, quality };
     req.session.selectedStat = selectedStat;
-    await persistActiveUserState(req);
 
     const score = Number.isInteger(req.session.score) ? req.session.score : 0;
     const round = Number.isInteger(req.session.round) ? req.session.round : 1;
@@ -1486,8 +1236,6 @@ app.get('/select-stat', async (req, res) => {
         options,
         preferences,
         selectedStat,
-        activeUser: normalizeUserName(req.session.activeUser),
-        savedUsers,
         overallElapsedSeconds: Number.isFinite(overallElapsedSeconds) && overallElapsedSeconds >= 0 ? overallElapsedSeconds : 0,
         resultMessage: '',
         resultClass: ''
@@ -1523,7 +1271,6 @@ app.get('/stats-data', async (req, res) => {
 app.post('/clear-scores', async (req, res) => {
   try {
     const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
     const currentPreferences = req.session.preferences || defaultPreferences(options);
     const preferences = resetScores(currentPreferences);
     req.session.preferences = preferences;
@@ -1535,7 +1282,6 @@ app.post('/clear-scores', async (req, res) => {
     req.session.score = 0;
     req.session.round = 1;
     req.session.overallElapsedSeconds = 0;
-    await persistActiveUserState(req);
 
     res.send(
       renderMainPage({
@@ -1545,8 +1291,6 @@ app.post('/clear-scores', async (req, res) => {
         options,
         preferences,
         selectedStat: null,
-        activeUser: normalizeUserName(req.session.activeUser),
-        savedUsers,
         overallElapsedSeconds: 0,
         resultMessage: 'Score cleared.',
         resultClass: 'ok'
@@ -1573,7 +1317,6 @@ app.post('/check', async (req, res) => {
       ? submittedOverallElapsed
       : (Number.isFinite(Number(req.session.overallElapsedSeconds)) ? Number(req.session.overallElapsedSeconds) : 0);
     const options = await callApi('/options');
-    const savedUsers = await listSavedUserNames();
     const preferences = req.session.preferences || defaultPreferences(options);
     preferences.scores = preferences.scores || {};
     preferences.attemptTimes = preferences.attemptTimes || {};
@@ -1606,7 +1349,6 @@ app.post('/check', async (req, res) => {
     req.session.preferences = preferences;
     req.session.overallElapsedSeconds = overallElapsedSeconds;
     const selectedStat = req.session.selectedStat || null;
-    await persistActiveUserState(req);
 
     const message = isCorrect
       ? `Correct. ${escapeHtml(currentPrompt.symbol)} = ${escapeHtml(formatDisplayNotesList(currentPrompt.notes))}`
@@ -1620,8 +1362,6 @@ app.post('/check', async (req, res) => {
         options,
         preferences,
         selectedStat,
-        activeUser: normalizeUserName(req.session.activeUser),
-        savedUsers,
         overallElapsedSeconds,
         resultMessage: message,
         resultClass: isCorrect ? 'ok' : 'bad'
